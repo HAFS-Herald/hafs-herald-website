@@ -9,6 +9,23 @@ const DEFAULT_API = "https://hafs-herald-website-production.up.railway.app";
 const SITE_NAME = "The HAFS Herald";
 const SITE_DESCRIPTION = "The HAFS Herald — student-run school newspaper.";
 
+// Same as frontend/public/_headers, which Pages doesn't apply to Function responses. Keep both in sync.
+const SECURITY_HEADERS = {
+  "Content-Security-Policy":
+    "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; " +
+    "img-src 'self' data: https:; connect-src 'self' https://hafs-herald-website-production.up.railway.app " +
+    "https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+};
+
+function withSecurityHeaders(response) {
+  const r = new Response(response.body, response);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) r.headers.set(k, v);
+  return r;
+}
+
 function esc(s) {
   return String(s ?? "")
     .replaceAll("&", "&amp;")
@@ -30,7 +47,7 @@ async function fetchArticle(api, id) {
 
 export async function onRequest(context) {
   const response = await context.next();
-  if (!(response.headers.get("content-type") || "").includes("text/html")) return response;
+  if (!(response.headers.get("content-type") || "").includes("text/html")) return withSecurityHeaders(response);
 
   const url = new URL(context.request.url);
   const api = (context.env.HAFS_API_BASE || DEFAULT_API).replace(/\/+$/, "");
@@ -60,5 +77,5 @@ export async function onRequest(context) {
     .on('meta[name="description"]', { element: (el) => el.remove() })
     .on("head", { element: (el) => el.append(`  ${html}\n`, { html: true }) });
   if (a) rewriter = rewriter.on("title", { element: (el) => el.setInnerContent(`${a.title} • ${SITE_NAME}`) });
-  return rewriter.transform(response);
+  return withSecurityHeaders(rewriter.transform(response));
 }

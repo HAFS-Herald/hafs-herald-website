@@ -429,7 +429,7 @@ def csrf_token() -> str:
 
 def verify_csrf() -> bool:
     form_tok = request.form.get("csrf", "")
-    return bool(form_tok) and form_tok == session.get("csrf", "")
+    return bool(form_tok) and secrets.compare_digest(form_tok, session.get("csrf", ""))
 
 
 def row_to_article(r: sqlite3.Row) -> Dict[str, Any]:
@@ -1106,12 +1106,30 @@ def create_app() -> Flask:
     # Allow Cloudflare Pages (different origin) to call /api/*
     CORS(app, resources={r"/api/*": {"origins": "*"}})
     app.secret_key = load_secret_key()
+    # Session cookie only over HTTPS, and not sent on cross-site POSTs
+    app.config["SESSION_COOKIE_SECURE"] = True
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["UPLOAD_DIR"] = str(UPLOAD_DIR)
     app.config["DB_PATH"] = str(DB_PATH)
     # Per-request cap; the media page uploads several files at once
     app.config["MAX_CONTENT_LENGTH"] = int(os.environ.get("MAX_UPLOAD_MB", "12")) * 1024 * 1024 * 4
 
     init_db()
+
+    @app.after_request
+    def _security_headers(resp):
+        # Backstop against XSS and clickjacking on the admin pages.
+        # 'unsafe-inline' is needed while templates use inline <script> and onsubmit handlers.
+        resp.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: https:; object-src 'none'; base-uri 'self'; form-action 'self'; "
+            "frame-ancestors 'none'",
+        )
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        return resp
 
     @app.before_request
     def _before():
@@ -2317,5 +2335,7 @@ app = create_app()
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
+    # Local runs (run_windows.bat) are plain http, where a Secure cookie would block login
+    app.config["SESSION_COOKIE_SECURE"] = False
     app.run(host="0.0.0.0", port=port, debug=False)
 
