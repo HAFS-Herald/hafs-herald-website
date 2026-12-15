@@ -1,0 +1,8 @@
+# Security headers for every page on hafsherald.com (Cloudflare Pages).
+# Pages that go through functions/_middleware.js get the same headers there,
+# because Pages doesn't apply this file to Function responses. Keep both in sync.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://hafs-herald-website-production.up.railway.app https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
